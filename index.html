@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>一頁式簡單貪食蛇</title>
+    <style>
+        /* CSS 樣式設定 */
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            background-color: #2c3e50;
+            font-family: 'Arial', sans-serif;
+            color: white;
+            overflow: hidden;
+        }
+
+        #game-container {
+            position: relative;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            border: 5px solid #ecf0f1;
+            border-radius: 8px;
+        }
+
+        canvas {
+            display: block;
+            background-color: #000;
+        }
+
+        .score-board {
+            font-size: 24px;
+            margin-bottom: 10px;
+        }
+
+        /* 遊戲結束/開始 覆蓋層 */
+        #overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border-radius: 4px;
+            transition: opacity 0.3s;
+        }
+
+        button {
+            padding: 10px 25px;
+            font-size: 18px;
+            cursor: pointer;
+            background-color: #27ae60;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            margin-top: 15px;
+        }
+
+        button:hover {
+            background-color: #2ecc71;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="score-board">分數: <span id="score">0</span></div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas" width="400" height="400"></canvas>
+        
+        <!-- 初始畫面與遊戲結束畫面 -->
+        <div id="overlay">
+            <h1 id="status-text">貪食蛇遊戲</h1>
+            <p id="final-score" class="hidden"></p>
+            <button onclick="startGame()">開始遊戲</button>
+            <p style="font-size: 0.8em; margin-top: 10px;">( 使用方向鍵或 WASD 移動 )</p>
+        </div>
+    </div>
+
+    <script>
+        /** JavaScript 遊戲邏輯 **/
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        const scoreElement = document.getElementById("score");
+        const overlay = document.getElementById("overlay");
+        const statusText = document.getElementById("status-text");
+        const finalScoreText = document.getElementById("final-score");
+
+        const gridSize = 20; // 每個格子的寬度
+        const tileCount = canvas.width / gridSize; // 總格數 (20x20)
+
+        let snake = [];
+        let food = { x: 5, y: 5 };
+        let dx = 0; // X 軸移動方向
+        let dy = 0; // Y 軸移動方向
+        let score = 0;
+        let gameSpeed = 100; // 毫秒 (越小越快)
+        let gameLoopTimeout;
+        let changingDirection = false;
+
+        // 初始化/重置遊戲
+        function initGame() {
+            snake = [
+                { x: 10, y: 10 },
+                { x: 10, y: 11 },
+                { x: 10, y: 12 }
+            ];
+            dx = 0;
+            dy = -1; // 預設向上移動
+            score = 0;
+            scoreElement.textContent = score;
+            createFood();
+        }
+
+        // 開始按鈕點擊事件
+        function startGame() {
+            overlay.classList.add("hidden");
+            initGame();
+            main();
+        }
+
+        // 遊戲結束
+        function gameOver() {
+            clearTimeout(gameLoopTimeout);
+            overlay.classList.remove("hidden");
+            statusText.textContent = "遊戲結束！";
+            finalScoreText.textContent = "最終得分: " + score;
+            finalScoreText.classList.remove("hidden");
+        }
+
+        // 主迴圈
+        function main() {
+            if (didGameEnd()) {
+                gameOver();
+                return;
+            }
+
+            changingDirection = false;
+            gameLoopTimeout = setTimeout(function onTick() {
+                clearCanvas();
+                drawFood();
+                advanceSnake();
+                drawSnake();
+                main();
+            }, gameSpeed);
+        }
+
+        // 清空畫布
+        function clearCanvas() {
+            ctx.fillStyle = "black";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+
+        // 畫蛇
+        function drawSnake() {
+            snake.forEach((part, index) => {
+                ctx.fillStyle = (index === 0) ? "#2ecc71" : "#27ae60"; // 頭部淺綠，身體深綠
+                ctx.strokeStyle = "#000";
+                ctx.fillRect(part.x * gridSize, part.y * gridSize, gridSize, gridSize);
+                ctx.strokeRect(part.x * gridSize, part.y * gridSize, gridSize, gridSize);
+            });
+        }
+
+        // 移動蛇身
+        function advanceSnake() {
+            const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+            snake.unshift(head);
+
+            // 檢查是否吃到食物
+            const didEatFood = snake[0].x === food.x && snake[0].y === food.y;
+            if (didEatFood) {
+                score += 10;
+                scoreElement.textContent = score;
+                createFood();
+            } else {
+                snake.pop(); // 沒吃到食物就移除尾巴，保持長度
+            }
+        }
+
+        // 檢查碰撞
+        function didGameEnd() {
+            // 撞牆
+            const hitLeftWall = snake[0].x < 0;
+            const hitRightWall = snake[0].x > tileCount - 1;
+            const hitTopWall = snake[0].y < 0;
+            const hitBottomWall = snake[0].y > tileCount - 1;
+
+            // 撞到自己
+            let hitSelf = false;
+            for (let i = 4; i < snake.length; i++) {
+                if (snake[i].x === snake[0].x && snake[i].y === snake[0].y) {
+                    hitSelf = true;
+                    break;
+                }
+            }
+
+            return hitLeftWall || hitRightWall || hitTopWall || hitBottomWall || hitSelf;
+        }
+
+        // 隨機生成食物
+        function createFood() {
+            food.x = Math.floor(Math.random() * tileCount);
+            food.y = Math.floor(Math.random() * tileCount);
+            // 確保食物不會生在蛇身上
+            snake.forEach(function isFoodOnSnake(part) {
+                if (part.x == food.x && part.y == food.y) createFood();
+            });
+        }
+
+        function drawFood() {
+            ctx.fillStyle = "#e74c3c"; // 紅色食物
+            ctx.fillRect(food.x * gridSize, food.y * gridSize, gridSize, gridSize);
+        }
+
+        // 監聽鍵盤
+        document.addEventListener("keydown", changeDirection);
+
+        function changeDirection(event) {
+            if (changingDirection) return;
+            changingDirection = true;
+
+            const keyPressed = event.keyCode;
+            const UP = 38, DOWN = 40, LEFT = 37, RIGHT = 39;
+            const W = 87, S = 83, A = 65, D = 68;
+
+            const goingUp = dy === -1;
+            const goingDown = dy === 1;
+            const goingRight = dx === 1;
+            const goingLeft = dx === -1;
+
+            if ((keyPressed === LEFT || keyPressed === A) && !goingRight) {
+                dx = -1; dy = 0;
+            }
+            if ((keyPressed === UP || keyPressed === W) && !goingDown) {
+                dx = 0; dy = -1;
+            }
+            if ((keyPressed === RIGHT || keyPressed === D) && !goingLeft) {
+                dx = 1; dy = 0;
+            }
+            if ((keyPressed === DOWN || keyPressed === S) && !goingUp) {
+                dx = 0; dy = 1;
+            }
+        }
+    </script>
+</body>
+</html>
